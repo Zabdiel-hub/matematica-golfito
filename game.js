@@ -19,12 +19,16 @@ const HAB = {
 };
 
 const $ = id => document.getElementById(id);
+let yaFallo = false;
 function fallo(msg) {
   const el = document.getElementById('error');
-  if (el) { el.textContent = msg; el.classList.remove('hide'); }
+  if (!el || yaFallo) return; // conservar el primer error, que es el que explica el problema
+  yaFallo = true;
+  el.textContent = msg + ' · ' + navigator.userAgent.replace(/.*\((.*?)\).*/, '$1');
+  el.classList.remove('hide');
 }
-addEventListener('error', e => fallo('Error: ' + (e.message || 'desconocido')));
-addEventListener('unhandledrejection', e => fallo('Error: ' + (e.reason?.message || e.reason)));
+addEventListener('error', e => { if (e.message) fallo('Error: ' + e.message + (e.lineno ? ` (línea ${e.lineno})` : '')); });
+addEventListener('unhandledrejection', e => { if (e.reason) fallo('Error: ' + (e.reason.message || e.reason)); });
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const fmt = n => String(Math.round(n * 10000) / 10000).replace('.', ',');
 
@@ -33,12 +37,19 @@ const fmt = n => String(Math.round(n * 10000) / 10000).replace('.', ',');
 // ---------------------------------------------------------------
 // Teléfonos: menos resolución, sombras más livianas y menos árboles
 const MOVIL = matchMedia('(pointer:coarse)').matches || Math.min(screen.width, screen.height) < 700;
-let renderer;
-try {
-  renderer = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: !MOVIL, powerPreference: 'high-performance' });
-} catch (e) {
-  fallo('Tu navegador no pudo iniciar los gráficos 3D (WebGL). Prueba abrirlo en Chrome actualizado.');
-  throw e;
+// Intenta varias configuraciones: algunos teléfonos fallan con la primera
+let renderer, errGL = '';
+for (const op of [
+  { antialias: !MOVIL, powerPreference: 'high-performance' },
+  { antialias: false },
+  { antialias: false, powerPreference: 'low-power', precision: 'mediump' },
+]) {
+  try { renderer = new THREE.WebGLRenderer({ canvas: $('cv'), ...op }); break; }
+  catch (e) { errGL = e.message; }
+}
+if (!renderer) {
+  fallo('Este celular no pudo iniciar los gráficos 3D (WebGL): ' + errGL + '. Actualiza Chrome o prueba en otro dispositivo.');
+  throw new Error('sin WebGL');
 }
 renderer.setPixelRatio(Math.min(devicePixelRatio, MOVIL ? 1.25 : 2));
 renderer.shadowMap.enabled = true;

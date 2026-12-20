@@ -1,5 +1,5 @@
 // Guarda el juego en el teléfono para jugar sin internet
-const CACHE = 'golfito-v1';
+const CACHE = 'golfito-v2';
 const ARCHIVOS = ['./', './index.html', './game.js', './three.module.min.js', './manifest.json', './icono.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));
