@@ -47,15 +47,16 @@ for (const op of [
   try { renderer = new THREE.WebGLRenderer({ canvas: $('cv'), ...op }); break; }
   catch (e) { errGL = e.message; }
 }
-if (!renderer) {
-  fallo('Este celular no pudo iniciar los gráficos 3D (WebGL): ' + errGL + '. Actualiza Chrome o prueba en otro dispositivo.');
-  throw new Error('sin WebGL');
+// Sin WebGL: el juego sigue en "modo ilustrado" (escenas 2D, misma historia y preguntas)
+const MODO2D = !renderer || location.hash === '#modo2d';
+if (renderer) {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, MOVIL ? 1.25 : 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
 }
-renderer.setPixelRatio(Math.min(devicePixelRatio, MOVIL ? 1.25 : 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+if (MODO2D) document.body.classList.add('modo2d');
 
 let scene = new THREE.Scene();
 let camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
@@ -66,7 +67,7 @@ let T = 0;
 
 function resize() {
   const w = innerWidth, h = innerHeight;
-  renderer.setSize(w, h, false);
+  if (renderer) renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.fov = camera.aspect < 1 ? baseFov + 22 : baseFov;
   camera.updateProjectionMatrix();
@@ -77,7 +78,7 @@ function setScene(s, cam, fov = 55) {
   scene = s; camera = cam; baseFov = fov; resize();
 }
 
-renderer.setAnimationLoop(() => {
+if (renderer && !MODO2D) renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   T += dt;
   current.update(dt, T);
@@ -607,13 +608,13 @@ function buildClass() {
 
 async function stageClass() {
   tappables = [];
-  const C = buildClass();
-  setScene(C.s, C.cam, 55);
+  const C = MODO2D ? buildClass2D() : buildClass();
+  if (!MODO2D) setScene(C.s, C.cam, 55);
   setStage(1, 'En clase');
   speakerMap = { 'Profe Andrés': C.profe }; talkers = [C.profe];
-  const camBase = C.cam.position.clone();
-  drag.yaw = 0; drag.on = true;
-  current = {
+  const camBase = MODO2D ? null : C.cam.position.clone();
+  drag.yaw = 0; drag.on = !MODO2D;
+  current = MODO2D ? { update() {} } : {
     update(dt, T) {
       animPerson(C.profe, dt, false, T);
       const portrait = camera.aspect < 1;
@@ -658,12 +659,12 @@ async function stageClass() {
   // Interacción: medir 3 objetos
   tapOn = true;
   drawTabla(false);
-  mission('<b>Toca los 3 objetos que brillan</b> para medirlos (0/3)<br>Arrastra sobre la pantalla para mirar el aula.');
+  mission('<b>Toca los 3 objetos que brillan</b> para medirlos (0/3)' + (MODO2D ? '' : '<br>Arrastra sobre la pantalla para mirar el aula.'));
   await new Promise(res => {
     Object.values(C.objs).forEach(o => {
       o.userData.tap = () => {
         if (o.userData.measured || !tapOn) return;
-        o.userData.measured = true; sfx.ok();
+        o.userData.measured = true; sfx.ok(); o.marcar?.();
         tabla.push(o.userData);
         drawTabla(false);
         mission(`<b>Toca los 3 objetos que brillan</b> para medirlos (${tabla.length}/3)<br>${o.userData.name}: C = ${fmt(o.userData.C)} cm · d = ${fmt(o.userData.d)} cm`);
@@ -884,6 +885,15 @@ function flock(s, n, cx, cz, r, h) {
     b.wings.forEach(([w, sd]) => w.rotation.x = sd * Math.sin(T * 9 + i) * 0.7);
   });
 }
+const ITEMS = [
+  { name: 'Llanta', circle: true, text: '¿El borde de esta llanta tiene forma de circunferencia?', sol: 'Sí. Todos los puntos del borde de la llanta están a la misma distancia del centro.' },
+  { name: 'Señal de ALTO', circle: false, text: '¿La señal de ALTO tiene forma de circunferencia?', sol: 'No. La señal de ALTO es un octágono: tiene 8 lados rectos.' },
+  { name: 'Tapa de alcantarilla', circle: true, text: '¿El borde de esta tapa de alcantarilla tiene forma de circunferencia?', sol: 'Sí. La tapa es un círculo y su borde es una circunferencia.' },
+  { name: 'Señal de CEDA', circle: false, text: '¿La señal de CEDA EL PASO tiene forma de circunferencia?', sol: 'No. Es un triángulo: tiene 3 lados rectos y 3 vértices.' },
+  { name: 'Salvavidas', circle: true, text: '¿El salvavidas del muelle tiene forma de circunferencia?', sol: 'Sí. Su borde exterior es una circunferencia: todos sus puntos están a la misma distancia del centro.' },
+  { name: 'Rótulo de la pulpería', circle: false, text: '¿El rótulo de la pulpería tiene forma de circunferencia?', sol: 'No. El rótulo es un rectángulo: tiene 4 lados rectos y 4 ángulos rectos.' },
+  { name: 'Señal de velocidad', circle: true, text: '¿La señal de velocidad máxima tiene forma de circunferencia?', sol: 'Sí. La señal es un círculo: su borde es una circunferencia.' },
+];
 function circleMarker() {
   const m = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.07, 6, 32), new THREE.MeshBasicMaterial({ color: '#ffd23c' }));
   m.rotation.x = -Math.PI / 2; m.position.y = 0.08;
@@ -955,54 +965,54 @@ function buildWalk() {
 
   // Objetos para examinar (habilidad 10)
   const items = [];
-  const add = (name, circle, g, x, z, text, sol) => {
+  const add = (info, g, x, z) => {
     g.position.set(x, g.position.y, z); s.add(g);
     const mk = circleMarker(); mk.position.set(x, 0.12, z); s.add(mk);
-    items.push({ name, circle, g, mk, x, z, text, sol, done: false });
+    items.push({ ...info, g, mk, x, z, done: false });
   };
   // 1. Llanta
   const llanta = new THREE.Group(); llanta.position.y = 0.55;
   mesh(new THREE.TorusGeometry(0.45, 0.17, 8, 24), M('#1e1e1e'), 0, 0, 0, llanta);
   mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 18), M('#9aa1a8', { metalness: 0.5 }), 0, 0, 0, llanta).rotation.x = Math.PI / 2;
   llanta.rotation.y = Math.PI / 2 - 0.3; llanta.rotation.z = 0.15;
-  add('Llanta', true, llanta, -3.8, -14, '¿El borde de esta llanta tiene forma de circunferencia?', 'Sí. Todos los puntos del borde de la llanta están a la misma distancia del centro.');
+  add(ITEMS[0], llanta, -3.8, -14);
   // 2. Señal de ALTO (octágono)
   const alto = new THREE.Group();
   cyl(0.05, 0.05, 2.3, 6, '#8a929c', 0, 1.15, 0, alto);
   const oct = cyl(0.5, 0.5, 0.05, 8, new THREE.MeshStandardMaterial({ color: '#c62828', flatShading: true }), 0, 2.4, 0, alto);
   oct.rotation.x = Math.PI / 2; oct.rotation.y = Math.PI / 8;
   plane(0.75, 0.25, new THREE.MeshBasicMaterial({ map: signTex('ALTO', { bg: '#c62828', fg: '#fff', w: 256, h: 86, size: 70 }) }), 0, 2.4, 0.03, alto);
-  add('Señal de ALTO', false, alto, 3.9, -24, '¿La señal de ALTO tiene forma de circunferencia?', 'No. La señal de ALTO es un octágono: tiene 8 lados rectos.');
+  add(ITEMS[1], alto, 3.9, -24);
   // 3. Tapa de alcantarilla
   const tapa = new THREE.Group(); tapa.position.y = 0.06;
   cyl(0.55, 0.55, 0.04, 24, '#5d6168', 0, 0, 0, tapa);
   for (let i = -2; i <= 2; i++) box(0.9 - Math.abs(i) * 0.15, 0.02, 0.05, '#45484e', 0, 0.03, i * 0.17, tapa);
-  add('Tapa de alcantarilla', true, tapa, 1.1, -34, '¿El borde de esta tapa de alcantarilla tiene forma de circunferencia?', 'Sí. La tapa es un círculo y su borde es una circunferencia.');
+  add(ITEMS[2], tapa, 1.1, -34);
   // 4. Señal de CEDA (triángulo)
   const ceda = new THREE.Group();
   cyl(0.05, 0.05, 2.3, 6, '#8a929c', 0, 1.15, 0, ceda);
   const tri = cyl(0.62, 0.62, 0.05, 3, '#ffffff', 0, 2.35, 0, ceda); tri.rotation.x = Math.PI / 2; tri.rotation.y = Math.PI / 2 + Math.PI;
   const tri2 = cyl(0.5, 0.5, 0.06, 3, '#e8e8e8', 0, 2.35, 0.01, ceda); tri2.rotation.x = Math.PI / 2; tri2.rotation.y = Math.PI / 2 + Math.PI;
   const triB = cyl(0.68, 0.68, 0.04, 3, '#c62828', 0, 2.35, -0.02, ceda); triB.rotation.x = Math.PI / 2; triB.rotation.y = Math.PI / 2 + Math.PI;
-  add('Señal de CEDA', false, ceda, -3.9, -44, '¿La señal de CEDA EL PASO tiene forma de circunferencia?', 'No. Es un triángulo: tiene 3 lados rectos y 3 vértices.');
+  add(ITEMS[3], ceda, -3.9, -44);
   // 5. Salvavidas en el muelle
   const salv = new THREE.Group(); salv.position.y = 1.1;
   cyl(0.06, 0.06, 1.6, 6, '#5e3b1e', 0, -0.3, -0.1, salv);
   mesh(new THREE.TorusGeometry(0.4, 0.12, 8, 22), M('#ff6a1a'), 0, 0, 0, salv);
   for (let i = 0; i < 4; i++) { const b = mesh(new THREE.TorusGeometry(0.4, 0.13, 8, 4, 0.35), M('#ffffff'), 0, 0, 0, salv); b.rotation.z = i * Math.PI / 2; }
-  add('Salvavidas', true, salv, 4.6, -53, '¿El salvavidas del muelle tiene forma de circunferencia?', 'Sí. Su borde exterior es una circunferencia: todos sus puntos están a la misma distancia del centro.');
+  add(ITEMS[4], salv, 4.6, -53);
   // 6. Rótulo rectangular
   const rot = new THREE.Group();
   [-0.9, 0.9].forEach(x => cyl(0.06, 0.06, 2.2, 6, '#555', x, 1.1, 0, rot));
   box(2.2, 1, 0.08, '#ffffff', 0, 2.3, 0, rot);
   plane(2.1, 0.9, new THREE.MeshBasicMaterial({ map: signTex(['Pulpería', 'La Bahía'], { bg: '#ffc93c', fg: '#14213d', w: 420, h: 180, size: 64 }) }), 0, 2.3, 0.05, rot);
-  add('Rótulo de la pulpería', false, rot, -3.9, -62, '¿El rótulo de la pulpería tiene forma de circunferencia?', 'No. El rótulo es un rectángulo: tiene 4 lados rectos y 4 ángulos rectos.');
+  add(ITEMS[5], rot, -3.9, -62);
   // 7. Señal de velocidad (círculo)
   const vel = new THREE.Group();
   cyl(0.05, 0.05, 2.3, 6, '#8a929c', 0, 1.15, 0, vel);
   const vc = cyl(0.48, 0.48, 0.05, 28, '#c62828', 0, 2.4, 0, vel); vc.rotation.x = Math.PI / 2;
   plane(0.72, 0.72, new THREE.MeshBasicMaterial({ map: ctex(128, 128, (c) => { c.fillStyle = '#fff'; c.beginPath(); c.arc(64, 64, 64, 0, 7); c.fill(); c.fillStyle = '#14213d'; c.font = "800 64px 'Baloo 2'"; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('40', 64, 68); }), transparent: true }), 0, 2.4, 0.03, vel);
-  add('Señal de velocidad', true, vel, 3.9, -72, '¿La señal de velocidad máxima tiene forma de circunferencia?', 'Sí. La señal es un círculo: su borde es una circunferencia.');
+  add(ITEMS[6], vel, 3.9, -72);
 
   const sofia = makePerson({ skin: '#b97a50', hair: '#24160d', shirt: '#ffffff', pants: '#1f2f5a', skirt: true, fem: true, pony: true, pack: '#d8412f' });
   sofia.g.position.set(0, 0, 2); sofia.g.rotation.y = Math.PI; s.add(sofia.g);
@@ -1058,6 +1068,7 @@ const isTouch = matchMedia('(pointer:coarse)').matches;
 
 async function stageWalk() {
   tappables = []; drag.on = false;
+  if (MODO2D) return stageWalk2D();
   const W = buildWalk();
   setScene(W.s, W.cam, 55);
   setStage(2, 'Camino al SINAC');
@@ -1300,8 +1311,8 @@ function buildSinac() {
 }
 async function stageSinac() {
   tappables = [];
-  const S = buildSinac();
-  setScene(S.s, S.cam, 50);
+  const S = MODO2D ? buildSinac2D() : buildSinac();
+  if (!MODO2D) setScene(S.s, S.cam, 50);
   setStage(3, 'Estación del SINAC');
   speakerMap = { 'Rose Emma': S.rose, 'Sofía': S.sofia }; talkers = [S.rose, S.sofia];
   let focus = 0;
@@ -1309,9 +1320,9 @@ async function stageSinac() {
     { p: new THREE.Vector3(-7, 3.0, 5.2), l: new THREE.Vector3(0.5, 1.2, -2.8) },
     { p: new THREE.Vector3(2.2, 3.3, 2.2), l: new THREE.Vector3(5.5, 0.9, -5.2) },
   ];
-  S.cam.position.copy(shots[0].p);
+  if (!MODO2D) S.cam.position.copy(shots[0].p);
   const look = shots[0].l.clone();
-  current = {
+  current = MODO2D ? { update() {} } : {
     update(dt, T) {
       const sh = shots[focus];
       S.cam.position.lerp(sh.p.clone().add(new THREE.Vector3(Math.sin(T * 0.3) * 0.2, 0, 0)), Math.min(1, dt * 1.5));
@@ -1401,6 +1412,7 @@ function hash(str) {
 }
 function showResults() {
   state.stage = 4; snap();
+  if (MODO2D) $('escena2d').innerHTML = '';
   $('hud').classList.add('hide'); mission(''); $('calc').classList.add('hide');
   const by = {};
   Object.keys(HAB).forEach(k => by[k] = { pts: 0, max: 0 });
@@ -1457,6 +1469,7 @@ addEventListener('online', flush);
 // ---------------------------------------------------------------
 function snap() { window.claude?.hot?.snapshot?.(() => ({ name: state.name, sec: state.sec })); }
 function titleScreen() {
+  if (MODO2D) { vista2D(panoramaSVG(), true); return; }
   const W = buildWalk();
   W.items.forEach(it => it.mk.visible = false);
   setScene(W.s, W.cam, 50);
@@ -1501,4 +1514,251 @@ Promise.race([document.fonts ? document.fonts.ready : Promise.resolve(), wait(25
 });
 
 // Ganchos de prueba (solo con #prueba en la dirección)
-if (location.hash === '#prueba') window.__g = { stageClass, stageWalk, stageSinac, showResults, ask, palateSVG, get state() { return state; }, set state(v) { state = v; }, cam: () => camera, scene: () => scene, cur: () => current };
+if (/prueba|modo2d/.test(location.hash)) window.__g = { stageClass, stageWalk, stageSinac, showResults, ask, palateSVG, get state() { return state; }, set state(v) { state = v; }, cam: () => camera, scene: () => scene, cur: () => current };
+
+// ===============================================================
+// MODO ILUSTRADO (sin 3D) — para celulares sin WebGL
+// Misma historia, diálogos y preguntas, con escenas en SVG.
+// ===============================================================
+function vista2D(html, scroll = false, fondo = '') {
+  const el = $('escena2d');
+  el.innerHTML = html;
+  el.style.background = fondo;
+  el.classList.toggle('scroll', scroll);
+  el.scrollLeft = 0;
+  return el;
+}
+// Personaje de frente (pies en 0,0; mide ~210 de alto)
+function personaSVG(o, x, y, s = 1, id = '') {
+  const L = [];
+  L.push(`<rect x="-21" y="-82" width="18" height="78" fill="${o.pants}"/><rect x="3" y="-82" width="18" height="78" fill="${o.pants}"/>`);
+  L.push(`<rect x="-24" y="-8" width="23" height="9" rx="3" fill="#1d1d24"/><rect x="1" y="-8" width="23" height="9" rx="3" fill="#1d1d24"/>`);
+  if (o.skirt) L.push(`<path d="M-34 -56 L34 -56 L28 -100 L-28 -100 Z" fill="${o.pants}"/>`);
+  L.push(`<rect x="-30" y="-152" width="60" height="72" fill="${o.shirt}"/>`);
+  if (o.coat) L.push(`<rect x="-33" y="-154" width="66" height="104" fill="#f7f7f7"/><rect x="-1" y="-150" width="2" height="96" fill="#d5d5d5"/><rect x="-14" y="-152" width="28" height="14" fill="${o.shirt}"/>`);
+  if (o.tie) L.push(`<rect x="-4" y="-150" width="8" height="42" fill="${o.tie}"/>`);
+  if (o.pack) L.push(`<rect x="-26" y="-152" width="7" height="56" fill="${o.pack}"/><rect x="19" y="-152" width="7" height="56" fill="${o.pack}"/>`);
+  const manga = o.coat ? '#f7f7f7' : o.shirt;
+  L.push(`<g class="brazoL"><rect x="-45" y="-150" width="15" height="36" fill="${manga}"/><rect x="-44" y="-115" width="13" height="38" fill="${o.skin}"/></g>`);
+  L.push(`<g class="brazoR"><rect x="30" y="-150" width="15" height="36" fill="${manga}"/><rect x="31" y="-115" width="13" height="38" fill="${o.skin}"/></g>`);
+  L.push(`<g class="cabeza"><rect x="-27" y="-208" width="54" height="54" fill="${o.skin}"/><rect x="-29" y="-214" width="58" height="16" fill="${o.hair}"/>`);
+  if (o.fem) L.push(`<rect x="-31" y="-210" width="9" height="${o.pony ? 34 : 52}" fill="${o.hair}"/><rect x="22" y="-210" width="9" height="${o.pony ? 34 : 52}" fill="${o.hair}"/>`);
+  L.push(`<rect x="-17" y="-193" width="11" height="3" fill="${o.hair}"/><rect x="6" y="-193" width="11" height="3" fill="${o.hair}"/>`);
+  L.push(`<rect x="-15" y="-186" width="7" height="10" fill="#1b1b1b"/><rect x="8" y="-186" width="7" height="10" fill="#1b1b1b"/><rect x="-14" y="-185" width="3" height="3" fill="#fff"/><rect x="9" y="-185" width="3" height="3" fill="#fff"/>`);
+  if (o.glasses) L.push(`<rect x="-19" y="-189" width="38" height="3" fill="#222"/>`);
+  L.push(`<rect x="-24" y="-172" width="8" height="4" fill="rgba(235,110,110,.45)"/><rect x="16" y="-172" width="8" height="4" fill="rgba(235,110,110,.45)"/>`);
+  L.push(`<path d="M-7 -168 Q0 -161 7 -168" stroke="#5a2a1a" stroke-width="3" fill="none"/></g>`);
+  return `<g ${id ? `id="${id}"` : ''} class="persona" transform="translate(${x} ${y}) scale(${s})">${L.join('')}</g>`;
+}
+// Personaje de espaldas (compañeros en primer plano)
+function espaldaSVG(o, x, y, s = 1) {
+  return `<g transform="translate(${x} ${y}) scale(${s})"><rect x="-30" y="-152" width="60" height="80" fill="${o.shirt}"/>
+    <rect x="-45" y="-150" width="15" height="40" fill="${o.shirt}"/><rect x="30" y="-150" width="15" height="40" fill="${o.shirt}"/>
+    <rect x="-27" y="-208" width="54" height="56" fill="${o.hair}"/>${o.pony ? `<rect x="-7" y="-170" width="14" height="30" fill="${o.hair}"/>` : ''}</g>`;
+}
+// Objeto que reacciona como una persona 3D (para speakerMap)
+function hablante(id) {
+  return { set talk(v) { document.getElementById(id)?.classList.toggle('habla', !!v); } };
+}
+function tocables(el, objs) {
+  el.querySelectorAll('[data-k]').forEach(g => {
+    const o = objs[g.dataset.k];
+    if (!o) return;
+    o.marcar = () => g.classList.add('hecho');
+    g.addEventListener('click', () => o.userData.tap && o.userData.tap());
+  });
+}
+
+const UNIF = { skin: '#b97a50', hair: '#24160d', shirt: '#ffffff', pants: '#1f2f5a', skirt: true, fem: true, pony: true, pack: '#d8412f' };
+
+function buildClass2D() {
+  const planks = Array.from({ length: 6 }, (_, i) => `<line x1="0" y1="${510 + i * 16}" x2="1000" y2="${510 + i * 16}" stroke="#a87a48" stroke-width="2"/>`).join('');
+  const comp = [
+    { skin: '#8d5a3b', hair: '#1d140e', shirt: '#f8f8f8' },
+    { skin: '#d9a679', hair: '#4a2f1c', shirt: '#f8f8f8', pony: true },
+  ];
+  const el = vista2D(`
+  <svg viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid meet" style="overflow:hidden">
+    <rect width="1000" height="600" fill="#f3ead7"/>
+    <rect y="0" width="1000" height="40" fill="#e6e1d4"/>
+    <rect x="120" y="8" width="180" height="14" fill="#fff"/><rect x="700" y="8" width="180" height="14" fill="#fff"/>
+    <rect y="420" width="1000" height="90" fill="#2f5fb3"/>
+    <rect y="500" width="1000" height="100" fill="#c99a63"/>${planks}
+    <rect x="30" y="170" width="120" height="88" fill="#1d4fa8" stroke="#d8412f" stroke-width="6"/>
+    <text x="90" y="210" text-anchor="middle" font-family="Baloo 2" font-weight="800" font-size="30" fill="#fff">CTP</text>
+    <text x="90" y="240" text-anchor="middle" font-family="Baloo 2" font-weight="800" font-size="18" fill="#fff">de Golfito</text>
+    <rect x="800" y="150" width="110" height="110" fill="#ffc93c"/>
+    <text x="855" y="215" text-anchor="middle" font-family="Baloo 2" font-weight="800" font-size="64" fill="#14213d">π</text>
+    <text x="855" y="246" text-anchor="middle" font-family="Nunito" font-weight="800" font-size="16" fill="#14213d">3,14159...</text>
+    <rect x="272" y="88" width="456" height="198" fill="#7a5230"/>
+    <image id="pizarra" x="285" y="100" width="430" height="172" preserveAspectRatio="none"/>
+    <rect x="280" y="284" width="440" height="8" fill="#7a5230"/>
+    <g data-k="reloj" class="tocable"><circle cx="225" cy="130" r="80" fill="transparent"/><circle cx="225" cy="130" r="44" fill="#fff" stroke="#1d4fa8" stroke-width="9"/>
+      <line x1="225" y1="130" x2="225" y2="100" stroke="#222" stroke-width="5"/><line x1="225" y1="130" x2="244" y2="142" stroke="#d8412f" stroke-width="5"/></g>
+    ${personaSVG({ skin: '#c68a5e', hair: '#2a1c12', shirt: '#4a7bc4', pants: '#3a3a48', glasses: true }, 175, 520, 1.25, 'p2dProfe')}
+    <rect x="680" y="428" width="210" height="16" fill="#9a6a3e"/><rect x="690" y="444" width="190" height="80" fill="#7f5530"/>
+    <g data-k="plato" class="tocable"><circle cx="760" cy="395" r="75" fill="transparent"/><rect x="752" y="420" width="16" height="10" fill="#555"/><circle cx="760" cy="390" r="32" fill="#e0533d" stroke="#f6c3b8" stroke-width="5"/></g>
+    <g data-k="rueda" class="tocable"><circle cx="925" cy="455" r="85" fill="transparent"/><circle cx="925" cy="455" r="62" fill="none" stroke="#1e1e1e" stroke-width="11"/><circle cx="925" cy="455" r="54" fill="none" stroke="#b9c0c8" stroke-width="3"/>
+      ${Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 8; return `<line x1="${925 + Math.cos(a) * 54}" y1="${455 + Math.sin(a) * 54}" x2="${925 - Math.cos(a) * 54}" y2="${455 - Math.sin(a) * 54}" stroke="#c9ced4" stroke-width="2"/>`; }).join('')}
+      <circle cx="925" cy="455" r="7" fill="#777"/></g>
+    <rect x="200" y="545" width="200" height="14" fill="#e2c08d"/><rect x="600" y="545" width="200" height="14" fill="#e2c08d"/>
+    ${espaldaSVG(comp[0], 300, 690, 1.45)}${espaldaSVG(comp[1], 700, 690, 1.45)}
+  </svg>`, false, 'linear-gradient(#e6e1d4 0 50%, #c99a63 50%)');
+  const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 410;
+  const img = el.querySelector('#pizarra');
+  const boardTex = { userData: { canvas, ctx: canvas.getContext('2d') }, set needsUpdate(v) { img.setAttribute('href', canvas.toDataURL('image/png')); } };
+  const objs = {
+    reloj: { userData: { name: 'Reloj', C: 125.6, d: 40, measured: false } },
+    plato: { userData: { name: 'Plato', C: 78.5, d: 25, measured: false } },
+    rueda: { userData: { name: 'Rueda', C: 207.24, d: 66, measured: false } },
+  };
+  tocables(el, objs);
+  return { boardTex, objs, profe: hablante('p2dProfe') };
+}
+
+// ---------- Calle de Golfito (panorama que se desliza) ----------
+const PANO_OBJ = [ // posición de cada objeto en el panorama, en el mismo orden que ITEMS
+  { x: 440 }, { x: 700 }, { x: 960 }, { x: 1210 }, { x: 1470 }, { x: 1760 }, { x: 2000 },
+];
+function panoramaSVG() {
+  const W = 2400;
+  const casa = (x, wall, roof) => `<g transform="translate(${x} 0)"><rect x="0" y="330" width="150" height="20" fill="#6b5a48"/><rect x="8" y="250" width="134" height="82" fill="${wall}"/>
+    <path d="M-6 254 L75 205 L156 254 Z" fill="${roof}"/><rect x="88" y="282" width="30" height="50" fill="#7a4b2a"/><rect x="24" y="270" width="40" height="28" fill="#bfe3f7" stroke="#fff" stroke-width="3"/></g>`;
+  const palma = (x) => `<g transform="translate(${x} 0)"><path d="M0 420 Q6 330 22 250" stroke="#8b6b43" stroke-width="12" fill="none"/>
+    ${[-60, -25, 15, 50, 85].map((a, i) => `<path d="M22 250 q${Math.cos(a * Math.PI / 180) * 45} ${-20 + i * 4} ${Math.cos(a * Math.PI / 180) * 80} ${30 + Math.abs(a) * 0.4}" stroke="${i % 2 ? '#3c9a4c' : '#2f8240'}" stroke-width="12" fill="none" stroke-linecap="round"/>`).join('')}</g>`;
+  const arbol = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k})"><rect x="-8" y="-90" width="16" height="90" fill="#6e5236"/><circle cx="0" cy="-110" r="42" fill="#2e7d3f"/><circle cx="-28" cy="-90" r="30" fill="#3b8f4c"/><circle cx="28" cy="-92" r="32" fill="#266b36"/></g>`;
+  const anillo = (x, y) => `<ellipse class="anillo" cx="${x}" cy="${y}" rx="44" ry="11" fill="none" stroke="#ffd23c" stroke-width="6"/>`;
+  const o = PANO_OBJ.map(p => p.x);
+  return `
+  <svg id="pano" viewBox="0 0 ${W} 600" preserveAspectRatio="xMinYMid meet" height="100%">
+    <defs><linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4ea3e3"/><stop offset="1" stop-color="#cfe9f7"/></linearGradient></defs>
+    <rect width="${W}" height="600" fill="url(#cielo)"/>
+    ${[[200, 70], [700, 50], [1250, 80], [1800, 60], [2250, 75]].map(([x, y]) => `<g fill="#fff"><ellipse cx="${x}" cy="${y}" rx="60" ry="18"/><ellipse cx="${x + 30}" cy="${y - 12}" rx="38" ry="16"/></g>`).join('')}
+    <path d="M0 300 L0 210 L180 150 L380 205 L560 140 L800 200 L1000 160 L1250 215 L1500 150 L1750 200 L2000 145 L2250 190 L2400 160 L2400 300 Z" fill="#2f7a46"/>
+    <path d="M0 300 L0 250 L250 200 L500 250 L760 210 L1050 255 L1300 205 L1600 250 L1900 210 L2200 245 L2400 220 L2400 300 Z" fill="#3b8f52"/>
+    <rect y="290" width="${W}" height="120" fill="#1f86ad"/>
+    ${Array.from({ length: 40 }, (_, i) => `<rect x="${(i * 137) % W}" y="${305 + (i * 29) % 90}" width="40" height="3" fill="#53b3d4"/>`).join('')}
+    <rect x="1330" y="372" width="360" height="12" fill="#8a5c33"/>${[1350, 1430, 1510, 1590, 1670].map(x => `<rect x="${x}" y="384" width="8" height="36" fill="#5e3b1e"/>`).join('')}
+    <path d="M1560 345 L1690 345 L1670 365 L1575 365 Z" fill="#f2f2f2"/><rect x="1575" y="358" width="95" height="6" fill="#2563b8"/>
+    <path d="M1750 330 L1900 330 L1880 352 L1765 352 Z" fill="#f2f2f2"/><rect x="1765" y="345" width="115" height="6" fill="#1f9d55"/>
+    ${personaSVG({ skin: '#8d5a3b', hair: '#1d140e', shirt: '#f08a24', pants: '#2d4f7a' }, 1600, 372, 0.55)}
+    <line x1="1620" y1="300" x2="1700" y2="250" stroke="#6b4a2a" stroke-width="3"/>
+    <rect y="400" width="${W}" height="40" fill="#5c9c49"/>
+    ${casa(520, '#6cc4a1', '#4f6d7a').replace(/translate\(520 0\)/, 'translate(520 70)')}
+    ${casa(820, '#ef8354', '#8a3b2e').replace(/translate\(820 0\)/, 'translate(820 70)')}
+    ${casa(1060, '#7fb3e0', '#2e5e4e').replace(/translate\(1060 0\)/, 'translate(1060 70)')}
+    ${casa(1720, '#f2c14e', '#b5523b').replace(/translate\(1720 0\)/, 'translate(1720 70)')}
+    ${casa(1950, '#e07a9a', '#4f6d7a').replace(/translate\(1950 0\)/, 'translate(1950 70)')}
+    ${palma(380)}${palma(760)}${palma(1300)}${palma(2100)}
+    ${arbol(2190, 430, 1.3)}${arbol(2290, 425, 1.5)}${arbol(2380, 430, 1.4)}${arbol(2240, 400, 1)}
+    <g transform="translate(0 0)">
+      <rect x="20" y="230" width="320" height="200" fill="#f4f4f0"/><rect x="20" y="380" width="320" height="50" fill="#2850a8"/>
+      <path d="M5 236 L180 175 L355 236 Z" fill="#b5523b"/>
+      <path d="M95 262 L180 210 L265 262 Z" fill="#f7f7f2" stroke="#2850a8" stroke-width="10" stroke-linejoin="round"/>
+      <rect x="92" y="258" width="176" height="14" fill="#2850a8"/>
+      <rect x="118" y="241" width="124" height="16" fill="#2f3b2f"/><text x="180" y="254" text-anchor="middle" font-family="Baloo 2" font-weight="800" font-size="13" fill="#f3e9a8">CTP DE GOLFITO</text>
+      <rect x="104" y="272" width="16" height="158" fill="#fbfbf7"/><rect x="240" y="272" width="16" height="158" fill="#fbfbf7"/>
+      ${Array.from({ length: 30 }, (_, i) => { const x = 22 + i * 11; return (x > 98 && x < 262) ? '' : `<rect x="${x}" y="340" width="4" height="90" fill="#2a54b5"/>`; }).join('')}
+      <rect x="20" y="340" width="80" height="5" fill="#2a54b5"/><rect x="258" y="340" width="82" height="5" fill="#2a54b5"/>
+    </g>
+    <rect y="436" width="${W}" height="24" fill="#cfc8b8"/>
+    <rect y="460" width="${W}" height="110" fill="#4a4d55"/>
+    ${Array.from({ length: 30 }, (_, i) => `<rect x="${30 + i * 82}" y="512" width="44" height="6" fill="#f2d14a"/>`).join('')}
+    <rect y="570" width="${W}" height="30" fill="#cfc8b8"/>
+    <g transform="translate(2150 0)">
+      <rect x="0" y="330" width="200" height="20" fill="#6b5a48"/><rect x="10" y="262" width="180" height="70" fill="#a0703f"/><path d="M-10 266 L100 222 L210 266 Z" fill="#2e6b3f"/>
+      <rect x="120" y="290" width="30" height="42" fill="#5a3a20"/><rect x="24" y="278" width="80" height="26" fill="#2e6b3f"/><text x="64" y="296" text-anchor="middle" font-family="Baloo 2" font-weight="800" font-size="15" fill="#fff6d6">SINAC</text>
+    </g>
+    <g data-i="0" class="tocable">${anillo(o[0], 438)}<circle cx="${o[0]}" cy="408" r="28" fill="none" stroke="#1e1e1e" stroke-width="13"/><circle cx="${o[0]}" cy="408" r="14" fill="#9aa1a8"/></g>
+    <g data-i="1" class="tocable">${anillo(o[1], 440)}<rect x="${o[1] - 3}" y="335" width="6" height="105" fill="#8a929c"/>
+      <polygon points="${Array.from({ length: 8 }, (_, k) => { const a = Math.PI / 8 + k * Math.PI / 4; return `${o[1] + Math.cos(a) * 32},${320 + Math.sin(a) * 32}`; }).join(' ')}" fill="#c62828" stroke="#fff" stroke-width="3"/>
+      <text x="${o[1]}" y="327" text-anchor="middle" font-family="Baloo 2" font-weight="800" font-size="18" fill="#fff">ALTO</text></g>
+    <g data-i="2" class="tocable">${anillo(o[2], 500)}<circle cx="${o[2]}" cy="500" r="26" fill="#5d6168" stroke="#45484e" stroke-width="4"/>${[-12, -4, 4, 12].map(d => `<rect x="${o[2] - 18}" y="${500 + d - 1}" width="36" height="3" fill="#45484e"/>`).join('')}</g>
+    <g data-i="3" class="tocable">${anillo(o[3], 440)}<rect x="${o[3] - 3}" y="335" width="6" height="105" fill="#8a929c"/>
+      <polygon points="${o[3] - 36},296 ${o[3] + 36},296 ${o[3]},356" fill="#fff" stroke="#c62828" stroke-width="8" stroke-linejoin="round"/></g>
+    <g data-i="4" class="tocable">${anillo(o[4], 440)}<rect x="${o[4] - 3}" y="350" width="6" height="90" fill="#5e3b1e"/>
+      <circle cx="${o[4]}" cy="340" r="24" fill="none" stroke="#ff6a1a" stroke-width="12"/>${[0, 1, 2, 3].map(k => `<path d="M${o[4] + Math.cos(k * Math.PI / 2 - 0.2) * 24} ${340 + Math.sin(k * Math.PI / 2 - 0.2) * 24} A24 24 0 0 1 ${o[4] + Math.cos(k * Math.PI / 2 + 0.2) * 24} ${340 + Math.sin(k * Math.PI / 2 + 0.2) * 24}" stroke="#fff" stroke-width="13" fill="none"/>`).join('')}</g>
+    <g data-i="5" class="tocable">${anillo(o[5], 440)}<rect x="${o[5] - 50}" y="350" width="6" height="90" fill="#555"/><rect x="${o[5] + 44}" y="350" width="6" height="90" fill="#555"/>
+      <rect x="${o[5] - 60}" y="310" width="120" height="50" fill="#ffc93c" stroke="#fff" stroke-width="4"/><text x="${o[5]}" y="334" text-anchor="middle" font-family="Baloo 2" font-weight="800" font-size="20" fill="#14213d">Pulpería</text><text x="${o[5]}" y="352" text-anchor="middle" font-family="Baloo 2" font-weight="800" font-size="14" fill="#14213d">La Bahía</text></g>
+    <g data-i="6" class="tocable">${anillo(o[6], 440)}<rect x="${o[6] - 3}" y="335" width="6" height="105" fill="#8a929c"/>
+      <circle cx="${o[6]}" cy="318" r="30" fill="#fff" stroke="#c62828" stroke-width="8"/><text x="${o[6]}" y="328" text-anchor="middle" font-family="Baloo 2" font-weight="800" font-size="26" fill="#14213d">40</text></g>
+    <g id="sofia2d" style="transform:translate(380px,0px)">${personaSVG(UNIF, 0, 452, 0.62, 'p2dSofia')}</g>
+  </svg>`;
+}
+async function stageWalk2D() {
+  setStage(2, 'Camino al SINAC');
+  const el = vista2D(panoramaSVG(), true);
+  speakerMap = { 'Sofía': hablante('p2dSofia') }; talkers = [];
+  current = { update() {} };
+  const items = ITEMS.map((it, i) => ({ ...it, done: false, i }));
+  let found = 0, busy = true;
+  const sofia = el.querySelector('#sofia2d');
+  const pano = el.querySelector('#pano');
+  const svgX = x => x * (pano.getBoundingClientRect().height / 600); // unidades SVG -> píxeles
+  const mover = x => { sofia.style.transform = `translate(${x}px,0px)`; };
+  const upd = () => mission(`<b>Desliza la calle</b> hacia la derecha y toca los objetos con anillo amarillo. Circunferencias halladas: <b>${found}/4</b>` + (found >= 4 ? '<br><b>¡Listo! Toca la estación del SINAC al final.</b>' : ''));
+  el.querySelectorAll('[data-i]').forEach(g => g.addEventListener('click', async () => {
+    const it = items[+g.dataset.i];
+    if (busy || it.done) return;
+    busy = true; sfx.tap();
+    mover(PANO_OBJ[it.i].x - 60); sfx.step();
+    await wait(700);
+    await ask({ id: 'w-' + it.name, skill: 'H10', type: 'choice', text: it.text, options: ['Sí', 'No'], answer: it.circle ? 'Sí' : 'No', sol: it.sol, tries: 1 });
+    it.done = true; g.classList.add('hecho');
+    if (it.circle) found++;
+    upd(); busy = false;
+  }));
+  const fin = async () => {
+    if (busy) return;
+    if (found < 4) { busy = true; await say([['Sofía', `Me faltan circunferencias por revisar: llevo ${found} de 4. Voy a buscar los objetos con anillo amarillo.`]]); busy = false; return; }
+    busy = true; mover(2190); $('act').classList.add('hide'); mission('');
+    await wait(700);
+    await say([['Sofía', '¡Encontré las cuatro circunferencias! Ya llegué al Refugio. Mi tía me está esperando.']]);
+    await fadeTo('Estación del SINAC · Refugio de Golfito', () => stageSinac());
+  };
+  el.querySelector('g[transform="translate(2150 0)"]').addEventListener('click', fin);
+  $('act').textContent = 'Entrar al SINAC'; $('act').onclick = fin;
+  await fadeReady;
+  await wait(600);
+  await say([['Sofía', '¡Al fin salimos! La estación del SINAC queda al final de esta calle, frente a la bahía. En el camino voy a buscar circunferencias, como dijo el profe.']]);
+  upd(); busy = false;
+  // El botón para entrar aparece al llegar al final del panorama
+  el.addEventListener('scroll', () => { $('act').classList.toggle('hide', el.scrollLeft + el.clientWidth < svgX(2100)); });
+  void svgX;
+}
+
+function buildSinac2D() {
+  const arbol = (x, y, k, c) => `<g transform="translate(${x} ${y}) scale(${k})"><rect x="-10" y="-120" width="20" height="120" fill="#6e5236"/><circle cx="0" cy="-150" r="55" fill="${c}"/><circle cx="-38" cy="-120" r="38" fill="#3b8f4c"/><circle cx="40" cy="-122" r="40" fill="#266b36"/></g>`;
+  const rosetas = Array.from({ length: 22 }, (_, i) => { const x = 690 + (i * 53) % 190, y = 418 + (i * 37) % 52; return `<circle cx="${x}" cy="${y}" r="7" fill="none" stroke="#2a1a0e" stroke-width="3" stroke-dasharray="6 3"/>`; }).join('');
+  const el = vista2D(`
+  <svg viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid meet" style="overflow:hidden">
+    <defs><linearGradient id="cielo2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7bbde6"/><stop offset="1" stop-color="#e2f3d8"/></linearGradient>
+    <pattern id="malla" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M0 11 L11 0 L22 11 L11 22 Z" fill="none" stroke="#c5ccd3" stroke-width="2"/></pattern></defs>
+    <rect width="1000" height="600" fill="url(#cielo2)"/>
+    ${[[60, 360, 1.3, '#2e7d3f'], [180, 340, 1.1, '#3b8f4c'], [330, 350, 1.4, '#266b36'], [480, 330, 1.2, '#2e7d3f'], [620, 345, 1.5, '#3b8f4c'], [780, 330, 1.3, '#266b36'], [920, 350, 1.5, '#2e7d3f']].map(a => arbol(...a)).join('')}
+    <rect y="360" width="1000" height="240" fill="#538f40"/>
+    <path d="M120 600 L210 360 L270 360 L300 600 Z" fill="#9b7a52"/>
+    <g><rect x="0" y="340" width="230" height="24" fill="#6b5a48"/><rect x="10" y="250" width="210" height="92" fill="#a0703f"/><path d="M-12 256 L115 200 L242 256 Z" fill="#2e6b3f"/>
+      <rect x="150" y="285" width="34" height="56" fill="#5a3a20"/><rect x="24" y="268" width="110" height="38" fill="#2e6b3f"/>
+      <text x="79" y="286" text-anchor="middle" font-family="Baloo 2" font-weight="800" font-size="18" fill="#fff6d6">SINAC</text><text x="79" y="302" text-anchor="middle" font-family="Nunito" font-weight="800" font-size="11" fill="#fff6d6">Atención de fauna</text></g>
+    <rect x="300" y="430" width="140" height="10" fill="#9a6a3e"/><rect x="306" y="440" width="7" height="60" fill="#6b4a2a"/><rect x="427" y="440" width="7" height="60" fill="#6b4a2a"/>
+    <rect x="318" y="408" width="50" height="22" fill="#2b2f36"/><rect x="380" y="422" width="34" height="8" fill="#f7f2e4"/>
+    <rect x="620" y="300" width="360" height="230" fill="url(#malla)"/>
+    ${[620, 740, 860, 980].map(x => `<rect x="${x - 4}" y="292" width="8" height="240" fill="#7d858f"/>`).join('')}
+    <rect x="880" y="490" width="80" height="30" rx="8" fill="#7a6a58"/><ellipse cx="680" cy="515" rx="34" ry="9" fill="#5aa0c8"/>
+    <g id="jag2d">
+      <g class="cola"><path d="M870 440 Q920 420 925 380 Q928 360 915 352" stroke="#d9a03f" stroke-width="13" fill="none" stroke-linecap="round"/><circle cx="915" cy="352" r="7" fill="#2a1a0e"/></g>
+      <ellipse cx="780" cy="445" rx="100" ry="40" fill="#d9a03f"/>
+      ${rosetas}
+      ${[[705, 0], [735, 0], [830, 0], [858, 0]].map(([x]) => `<rect x="${x - 9}" y="465" width="18" height="48" fill="#d9a03f"/><rect x="${x - 11}" y="508" width="22" height="9" rx="3" fill="#e9cf98"/>`).join('')}
+      <g class="cabezaJ"><circle cx="680" cy="415" r="36" fill="#d9a03f"/><path d="M652 388 l-6 -20 l18 12 Z M700 388 l6 -20 l-18 12 Z" fill="#3b2a1a"/>
+        <ellipse cx="660" cy="428" rx="18" ry="13" fill="#e9cf98"/><rect x="648" y="420" width="10" height="8" rx="3" fill="#3b2318"/>
+        <rect x="665" y="404" width="9" height="8" fill="#f2c52a"/><rect x="668" y="405" width="4" height="6" fill="#111"/>
+        <circle cx="694" cy="396" r="4" fill="#2a1a0e"/><circle cx="700" cy="425" r="4" fill="#2a1a0e"/><circle cx="688" cy="438" r="3" fill="#2a1a0e"/></g>
+    </g>
+    ${personaSVG(UNIF, 470, 540, 0.95, 'p2dSofiaS')}
+    ${personaSVG({ skin: '#e0b08a', hair: '#5b3a22', shirt: '#6aa36f', pants: '#2e5f4a', coat: true, fem: true, pony: true }, 560, 545, 1.0, 'p2dRose')}
+  </svg>`, false, 'linear-gradient(#7bbde6 0 50%, #538f40 50%)');
+  void el;
+  return { rose: hablante('p2dRose'), sofia: hablante('p2dSofiaS') };
+}

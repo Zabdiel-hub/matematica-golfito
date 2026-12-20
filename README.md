@@ -6,6 +6,7 @@ El estudiante, en el papel de Sofía, recibe una clase sobre π y el área del c
 
 - Habilidades 6 a 10 de Geometría (circunferencia, área del círculo, figuras compuestas, resolución de problemas, identificación de circunferencias).
 - Funciona en Chrome de computadora y celular. Después de abrirlo una vez, funciona sin internet.
+- En celulares que no tienen gráficos 3D (WebGL), el juego usa solo un **modo ilustrado** con la misma historia y preguntas.
 - Al final muestra un código de resultados y, si está configurado, envía los resultados a una Hoja de Google.
 
 ## Resultados en Hoja de Google

@@ -90,11 +90,31 @@ button{font:inherit;cursor:pointer}
 #resTot{font:800 54px/1 'Baloo 2',sans-serif;color:var(--azul2)}
 #resCode{font:800 15px/1.4 ui-monospace,monospace;background:#14213d;color:#ffe08a;border-radius:12px;padding:10px 12px;word-break:break-all;margin-top:8px;user-select:text}
 .dos{display:flex;gap:10px}.dos .btn{flex:1}
+
+/* Modo ilustrado (sin 3D) */
+#escena2d{position:fixed;inset:0;display:none;background:#cfe9f7;padding-bottom:150px;padding-top:56px}
+.modo2d #escena2d{display:block}.modo2d #cv{display:none}
+#escena2d>svg{width:100%;height:100%;display:block}
+#escena2d.scroll{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;padding-top:110px;padding-bottom:120px;background:#4a4d55}
+#escena2d.scroll>svg{width:auto;height:100%}
+#sofia2d{transition:transform .7s ease-in-out}
+.tocable{cursor:pointer;animation:brillo 1.2s ease-in-out infinite}
+.tocable.hecho{animation:none;filter:none}
+.tocable.hecho .anillo{stroke:#1f9d55}
+@keyframes brillo{50%{filter:drop-shadow(0 0 10px #ffd23c) brightness(1.12)}}
+.persona.habla .cabeza{animation:cab .4s ease-in-out infinite}
+@keyframes cab{50%{transform:translateY(-4px)}}
+#jag2d .cola{transform-origin:870px 440px;animation:cola 2s ease-in-out infinite}
+@keyframes cola{50%{transform:rotate(12deg)}}
+#jag2d .cabezaJ{transform-origin:690px 430px;animation:mira 4s ease-in-out infinite}
+@keyframes mira{50%{transform:rotate(-6deg)}}
+@media (prefers-reduced-motion:reduce){.tocable,.persona.habla .cabeza,#jag2d .cola,#jag2d .cabezaJ{animation:none}}
 @media (prefers-reduced-motion:reduce){#dlgNext{animation:none}#fade{transition:none}}
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
+<div id="escena2d"></div>
 
 <div id="hud" class="hide">
   <span class="chip" id="etapa">1 · En clase</span>
