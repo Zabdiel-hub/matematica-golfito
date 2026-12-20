@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Matemática en mi comunidad: Golfito</title>
+<meta name="claude:search" content="Videojuego educativo 3D low-poly de matemática para sétimo año. El jugador asiste a una clase sobre el número pi y el área del círculo, camina por una calle junto a la bahía buscando circunferencias y luego ayuda a una veterinaria a calcular la presión de mordida de un jaguar rescatado. Funciona con teclado, mouse o pantalla táctil y muestra un código de resultados al final.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1d4fa8">
+<link rel="icon" href="icono.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--azul:#1d4fa8;--azul2:#163d84;--rojo:#d8412f;--sol:#ffc93c;--ink:#14213d;--papel:#fffdf6;--verde:#1f9d55}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0e1a2b;font:16px/1.45 Nunito,system-ui,sans-serif;color:var(--ink);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;cursor:pointer}
+.hide{display:none!important}
+
+/* Barra superior */
+#hud{position:fixed;top:0;left:0;right:0;display:flex;gap:8px;align-items:center;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));pointer-events:none;z-index:5}
+.chip{pointer-events:auto;background:rgba(255,253,246,.94);border-radius:999px;padding:6px 14px;font-weight:800;font-size:14px;box-shadow:0 3px 0 rgba(0,0,0,.18)}
+#etapa{background:var(--azul);color:#fff}
+#hud .sp{flex:1}
+#btnSon,#btnCalc{width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,253,246,.94);box-shadow:0 3px 0 rgba(0,0,0,.18);pointer-events:auto;font-size:20px;display:grid;place-items:center}
+#mision{position:fixed;top:64px;left:12px;max-width:min(360px,calc(100% - 24px));background:rgba(20,33,61,.86);color:#fff;border-radius:14px;padding:10px 14px;font-size:14px;z-index:5;pointer-events:none}
+#mision b{color:var(--sol)}
+
+/* Diálogo */
+#dlg{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(760px,calc(100% - 20px));background:var(--papel);border-radius:18px;border:4px solid var(--ink);box-shadow:0 6px 0 var(--ink);padding:18px 20px 16px;z-index:20;cursor:pointer}
+#dlgName{position:absolute;top:-18px;left:18px;background:var(--azul);color:#fff;font:800 16px 'Baloo 2',sans-serif;padding:2px 14px;border-radius:10px;border:3px solid var(--ink)}
+#dlgText{font-size:18px;min-height:3em;font-weight:700}
+#dlgNext{position:absolute;right:14px;bottom:8px;font-size:14px;color:var(--azul);font-weight:800;animation:bob 1s infinite}
+@keyframes bob{50%{transform:translateY(-3px)}}
+
+/* Pregunta */
+#q{position:fixed;inset:0;display:grid;place-items:center;background:rgba(14,26,43,.55);z-index:30;padding:12px;overflow:auto}
+#qBox{width:min(620px,100%);background:var(--papel);border:4px solid var(--ink);border-radius:20px;box-shadow:0 8px 0 var(--ink);padding:18px 18px 16px;max-height:calc(100vh - 24px);overflow:auto;user-select:text}
+#qTag{display:inline-block;background:var(--sol);font-weight:800;font-size:13px;padding:2px 10px;border-radius:8px;margin-bottom:6px}
+#qText{font:700 19px/1.35 Nunito,sans-serif;margin:4px 0 10px}
+#qFig svg{width:100%;height:auto;display:block;border-radius:12px;margin-bottom:10px}
+#qOpts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.opt{min-height:52px;border:3px solid var(--ink);border-radius:14px;background:#fff;font-weight:800;font-size:18px;box-shadow:0 4px 0 var(--ink);transition:transform .08s}
+.opt:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+.opt.ok{background:#c7f2d4}.opt.bad{background:#ffd2cc}
+#qNum{display:flex;gap:10px;flex-wrap:wrap}
+#qIn{flex:1 1 160px;font:800 22px Nunito,sans-serif;padding:10px 14px;border:3px solid var(--ink);border-radius:14px;min-height:52px}
+#qIn:focus{outline:4px solid var(--sol)}
+#qUnit{align-self:center;font-weight:800;font-size:18px}
+.btn{min-height:52px;padding:0 22px;border:3px solid var(--ink);border-radius:14px;background:var(--azul);color:#fff;font-weight:800;font-size:18px;box-shadow:0 4px 0 var(--ink)}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+.btn.sec{background:#fff;color:var(--ink)}
+#qFb{margin-top:12px;font-weight:800;font-size:16px;min-height:1.4em}
+#qFb.ok{color:var(--verde)}#qFb.bad{color:var(--rojo)}
+#qFb .sol{display:block;color:var(--ink);font-weight:700;background:#eef3ff;border-radius:10px;padding:8px 10px;margin-top:6px}
+#qGo{margin-top:12px;width:100%}
+
+/* Calculadora */
+#calc{position:fixed;right:12px;top:64px;width:250px;background:var(--ink);border-radius:18px;padding:12px;z-index:40;box-shadow:0 6px 0 rgba(0,0,0,.35)}
+#cDisp{background:#dfe9d0;color:#14213d;font:800 24px Nunito,monospace;text-align:right;padding:8px 10px;border-radius:10px;margin-bottom:8px;overflow:hidden;white-space:nowrap}
+#cKeys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#cKeys button{height:44px;border:0;border-radius:10px;background:#fffdf6;font-weight:800;font-size:18px}
+#cKeys button.o{background:var(--sol)}#cKeys button.e{background:var(--verde);color:#fff}
+
+/* Botón de acción y joystick */
+#act{position:fixed;right:22px;bottom:calc(30px + env(safe-area-inset-bottom));min-width:120px;height:64px;border-radius:32px;border:4px solid var(--ink);background:var(--sol);font:800 18px 'Baloo 2',sans-serif;box-shadow:0 5px 0 var(--ink);z-index:10;padding:0 20px}
+#joy{position:fixed;left:24px;bottom:calc(28px + env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.22);border:3px solid rgba(255,255,255,.6);z-index:10;touch-action:none}
+#knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(255,253,246,.95);border:3px solid var(--ink)}
+#tecla{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:rgba(20,33,61,.8);color:#fff;font-size:13px;padding:6px 12px;border-radius:10px;z-index:4;pointer-events:none}
+
+/* Pantallas */
+.pant{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;overflow:auto}
+#inicio{background:linear-gradient(180deg,rgba(14,26,43,.15),rgba(14,26,43,.7))}
+.tarj{width:min(520px,100%);background:var(--papel);border:4px solid var(--ink);border-radius:24px;box-shadow:0 10px 0 var(--ink);padding:22px}
+.tarj h1{font:800 clamp(32px,7vw,46px)/1.02 'Baloo 2',sans-serif;margin:0 0 4px;color:var(--azul2)}
+.tarj h1 span{color:var(--rojo)}
+.tarj .sub{font-weight:800;margin:0 0 14px;color:#47536b}
+.tarj label{display:block;font-weight:800;margin:10px 0 4px}
+.tarj input{width:100%;font:700 18px Nunito,sans-serif;padding:10px 12px;border:3px solid var(--ink);border-radius:12px;min-height:50px;user-select:text}
+.tarj input:focus{outline:4px solid var(--sol)}
+.tarj .btn{width:100%;margin-top:16px}
+.nota{font-size:13px;color:#5b6478;margin-top:10px}
+#fade{position:fixed;inset:0;background:#0e1a2b;z-index:60;opacity:0;pointer-events:none;transition:opacity .6s;display:grid;place-items:center;color:#fff;font:800 28px 'Baloo 2',sans-serif;text-align:center;padding:20px}
+#fade.on{opacity:1;pointer-events:auto}
+#error{position:fixed;left:10px;right:10px;bottom:10px;z-index:99;background:#d8412f;color:#fff;font-weight:800;padding:12px 14px;border-radius:12px;border:3px solid #14213d;user-select:text}
+.btn:disabled{opacity:.55}
+#res .fila{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,2fr) 48px;gap:8px;align-items:center;margin:6px 0;font-size:14px;font-weight:700}
+.barra{height:14px;background:#e3e7ef;border-radius:7px;overflow:hidden}.barra i{display:block;height:100%;background:var(--verde)}
+#resTot{font:800 54px/1 'Baloo 2',sans-serif;color:var(--azul2)}
+#resCode{font:800 15px/1.4 ui-monospace,monospace;background:#14213d;color:#ffe08a;border-radius:12px;padding:10px 12px;word-break:break-all;margin-top:8px;user-select:text}
+.dos{display:flex;gap:10px}.dos .btn{flex:1}
+@media (prefers-reduced-motion:reduce){#dlgNext{animation:none}#fade{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="hud" class="hide">
+  <span class="chip" id="etapa">1 · En clase</span>
+  <span class="chip hide" id="cont"></span>
+  <span class="sp"></span>
+  <button id="btnCalc" aria-label="Calculadora" title="Calculadora"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#14213d" stroke-width="2.2" stroke-linecap="round"><rect x="4" y="2.5" width="16" height="19" rx="3"/><rect x="7.5" y="6" width="9" height="4" rx="1"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg></button>
+  <button id="btnSon" aria-label="Sonido" title="Sonido"><svg id="icoSon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#14213d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="#14213d"/><path id="ondas" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+</div>
+<div id="mision" class="hide"></div>
+
+<div id="dlg" class="hide" role="dialog" aria-live="polite">
+  <div id="dlgName">Profe</div>
+  <div id="dlgText"></div>
+  <div id="dlgNext">Toca para seguir ▶</div>
+</div>
+
+<div id="q" class="hide">
+  <div id="qBox">
+    <span id="qTag">Habilidad</span>
+    <div id="qText"></div>
+    <div id="qFig"></div>
+    <div id="qOpts"></div>
+    <div id="qNum" class="hide">
+      <input id="qIn" inputmode="decimal" autocomplete="off" placeholder="Escribe tu respuesta">
+      <span id="qUnit"></span>
+      <button class="btn" id="qCheck">Comprobar</button>
+    </div>
+    <div id="qFb"></div>
+    <button class="btn hide" id="qGo">Continuar ▶</button>
+  </div>
+</div>
+
+<div id="calc" class="hide">
+  <div id="cDisp">0</div>
+  <div id="cKeys"></div>
+</div>
+
+<div id="joy" class="hide"><div id="knob"></div></div>
+<button id="act" class="hide">Examinar</button>
+<div id="tecla" class="hide">Muévete con W A S D o las flechas · Examina con E</div>
+
+<div id="inicio" class="pant">
+  <div class="tarj">
+    <h1>Matemática en mi <span>comunidad</span></h1>
+    <p class="sub">Nivel 1 · CTP de Golfito · 7.° año</p>
+    <p>Hoy eres <b>Sofía</b>, estudiante del CTP de Golfito. Lo que aprendas en clase te servirá esta misma tarde para ayudar a un jaguar rescatado.</p>
+    <form id="fIni">
+      <label for="nom">Tu nombre</label>
+      <input id="nom" required maxlength="40" placeholder="Nombre y apellido">
+      <label for="sec">Sección</label>
+      <input id="sec" required maxlength="8" placeholder="Ej: 7-3">
+      <button class="btn" type="submit" id="btnIni" disabled>Comenzar ▶</button>
+      <p class="nota" id="cargando">Cargando el colegio en 3D…</p>
+    </form>
+    <p class="nota">Duración aproximada: 10 minutos. Ten a mano cuaderno y lápiz.</p>
+  </div>
+</div>
+
+<div id="res" class="pant hide">
+  <div class="tarj">
+    <h1>¡Nivel <span>completado</span>!</h1>
+    <p class="sub" id="resWho"></p>
+    <div id="resTot">0</div>
+    <p style="margin:2px 0 10px;font-weight:800">puntos de <span id="resMax"></span></p>
+    <div id="resFilas"></div>
+    <p style="font-weight:800;margin:14px 0 0">Código de resultados (envíalo a tu docente):</p>
+    <div id="resCode"></div>
+    <p class="nota" id="resEnvio"></p>
+    <div class="dos">
+      <button class="btn sec" id="resCopy">Copiar código</button>
+      <button class="btn" id="resOtra">Jugar de nuevo</button>
+    </div>
+  </div>
+</div>
+
+<div id="fade"></div>
+<div id="error" class="hide"></div>
+
+<script>
+addEventListener('error',function(e){var el=document.getElementById('error');if(el){el.textContent='Error: '+(e.message||'no se pudo cargar un archivo del juego');el.classList.remove('hide');}},true);
+setTimeout(function(){var c=document.getElementById('cargando');if(c&&!c.classList.contains('hide')){c.textContent='Está tardando en cargar. Si no avanza, cierra y vuelve a abrir el enlace en Chrome.';}},12000);
+</script>
+<script>
+// Modo sin internet (solo cuando el juego está en su propio sitio, p. ej. GitHub Pages)
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude|anthropic/.test(location.hostname)) {
+  try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}
+}
+</script>
+<script type="module" src="game.js" onerror="document.getElementById('error').textContent='No se pudo cargar el juego (game.js).';document.getElementById('error').classList.remove('hide')"></script>
+</body>
+</html>

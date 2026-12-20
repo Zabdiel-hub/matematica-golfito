@@ -1,0 +1,10 @@
+{
+  "name": "Matemática en mi comunidad: Golfito",
+  "short_name": "Mate Golfito",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#0e1a2b",
+  "theme_color": "#1d4fa8",
+  "icons": [{ "src": "icono.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
+}
